@@ -299,15 +299,18 @@
           Object.prototype.hasOwnProperty.call(b, key) && sameRecordValue(a[key], b[key]));
       }
 
+      function dashboardRecords(data) {
+        const { updatedAt, fetchedAtMs, cacheAgeSeconds, serverDurationMs, sourceMode, ...records } = data;
+        return records;
+      }
+
       function applyPayload(res) {
         if (!res || typeof res !== 'object') return false;
         const freshData = normalizeGrowthData(res.data || null);
         const freshUi = res.uiHtml ? res.uiHtml : currentUiHtml;
         let changed = false;
         if (freshData) {
-          // A sync timestamp can change even when all dashboard records are identical.
-          changed = !currentData || !sameRecordValue(
-            { ...currentData, updatedAt: null }, { ...freshData, updatedAt: null });
+          changed = !currentData || !sameRecordValue(dashboardRecords(currentData), dashboardRecords(freshData));
           currentData = freshData;
           try { localStorage.setItem(DATA_CACHE_KEY, JSON.stringify(freshData)); } catch (_) {}
         }
