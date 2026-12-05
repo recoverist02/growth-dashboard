@@ -290,17 +290,24 @@
         return Boolean(currentUiHtml && currentData);
       }
 
+      function sameRecordValue(a, b) {
+        if (a === b) return true;
+        if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+        if (Array.isArray(a) !== Array.isArray(b)) return false;
+        const keys = Object.keys(a);
+        return keys.length === Object.keys(b).length && keys.every(key =>
+          Object.prototype.hasOwnProperty.call(b, key) && sameRecordValue(a[key], b[key]));
+      }
+
       function applyPayload(res) {
         if (!res || typeof res !== 'object') return false;
         const freshData = normalizeGrowthData(res.data || null);
         const freshUi = res.uiHtml ? res.uiHtml : currentUiHtml;
         let changed = false;
         if (freshData) {
-          if (!currentData || freshData.updatedAt !== currentData.updatedAt ||
-              (freshData.diaryDates && currentData.diaryDates && freshData.diaryDates.length !== currentData.diaryDates.length) ||
-              (freshData.gaList && currentData.gaList && freshData.gaList.length !== currentData.gaList.length)) {
-            changed = true;
-          }
+          // A sync timestamp can change even when all dashboard records are identical.
+          changed = !currentData || !sameRecordValue(
+            { ...currentData, updatedAt: null }, { ...freshData, updatedAt: null });
           currentData = freshData;
           try { localStorage.setItem(DATA_CACHE_KEY, JSON.stringify(freshData)); } catch (_) {}
         }
