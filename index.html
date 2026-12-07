@@ -246,6 +246,7 @@
           :is(#calendarGrid, [id*="cal" i].grid-cols-7, .grid-cols-7:has(> button.flex-col)) > button > :last-child:has(> span) {
             display: grid !important;
             grid-template-columns: repeat(2, minmax(0, 1fr));
+            grid-template-rows: repeat(2, minmax(0.95rem, auto));
             width: 100%;
             gap: 1px;
           }
@@ -299,9 +300,35 @@
         return bridgeScript + calendarStyles + cleaned;
       }
 
+      function fixCalendarSlots(doc) {
+        const grids = '#calendarGrid, [id*="cal" i].grid-cols-7, .grid-cols-7:has(> button.flex-col)';
+        const slots = [
+          ['🥤', '💪'], ['📘', '🛡', '🏃'], ['📔', '😴', '😪', '💤'], ['👟', '👞']
+        ];
+        function placeBadges() {
+          for (const grid of doc.querySelectorAll(grids)) {
+            for (const badge of grid.querySelectorAll(':scope > button > :last-child > span')) {
+              const label = badge.textContent.trim();
+              // Both GA attendance and restraint use a leaf. GA has an emerald badge.
+              const slot = /^[🌿🍃]/u.test(label)
+                ? (badge.className.includes('emerald') ? 0 : 2)
+                : slots.findIndex(icons => icons.some(icon => label.startsWith(icon)));
+              if (slot >= 0) {
+                badge.style.gridArea = (1 + Math.floor(slot / 2)) + ' / ' + (1 + slot % 2);
+              }
+            }
+          }
+        }
+        placeBadges();
+        new doc.defaultView.MutationObserver(placeBadges).observe(doc.body, { childList: true, subtree: true });
+      }
+
       function renderIntoFrame(uiHtml, dataObj) {
         if (!uiHtml || !dataObj) return;
-        appFrame.onload = () => bootOverlay.classList.add('hidden');
+        appFrame.onload = () => {
+          bootOverlay.classList.add('hidden');
+          if (appFrame.contentDocument?.body) fixCalendarSlots(appFrame.contentDocument);
+        };
         appFrame.srcdoc = buildPatchedHtml(uiHtml, dataObj);
         setTimeout(() => bootOverlay.classList.add('hidden'), 150);
         uiRendered = true;
