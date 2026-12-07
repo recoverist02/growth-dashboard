@@ -382,28 +382,21 @@
         if (prefetchedPayload) {
           applyPayload(prefetchedPayload);
         }
-        if (currentUiHtml && currentData) {
-          renderIntoFrame(currentUiHtml, currentData);
-          if (!prefetchedPayload) {
-            fetchFromSheetBridge(false, false).then(res => {
-              if (applyPayload(res)) {
-                renderIntoFrame(currentUiHtml, currentData);
-              }
-            }).catch(() => {});
-          }
-          return;
-        }
-
         bootStatus.textContent = '대시보드 기록을 불러오는 중…';
         try {
-          const res = await fetchFromSheetBridge(false, !currentUiHtml);
-          applyPayload(res);
+          if (!prefetchedPayload || !currentUiHtml || !currentData) {
+            applyPayload(await fetchFromSheetBridge(false, !currentUiHtml));
+          }
           if (currentUiHtml && currentData) {
             renderIntoFrame(currentUiHtml, currentData);
           } else {
             bootStatus.innerHTML = '앱스크립트에서 <b>installGrowthDashboardTriggers</b> 함수를 1회 실행해 주세요.';
           }
         } catch (err) {
+          if (currentUiHtml && currentData) {
+            renderIntoFrame(currentUiHtml, currentData);
+            return;
+          }
           bootStatus.innerHTML = '앱스크립트에서 <b>installGrowthDashboardTriggers</b> 함수를 1회 실행해 주세요.';
         }
       }
@@ -482,33 +475,7 @@
 
         if (savedToken && notExpired) {
           sessionToken = savedToken;
-          if (loadCachedSnapshot()) {
-            if (savedExp) scheduleExpiry(savedExp);
-            renderIntoFrame(currentUiHtml, currentData);
-            authenticate({ action: 'pin-resume' })
-              .then(session => {
-                if (!session || typeof session.token !== 'string' || !(session.expiresAt > Date.now())) {
-                  throw Error('LOGIN_REQUIRED');
-                }
-                sessionToken = session.token;
-                saveStoredSession(session.token, session.expiresAt, fromLocal);
-                if (!savedExp) scheduleExpiry(session.expiresAt);
-                if (session.payload && applyPayload(session.payload)) {
-                  renderIntoFrame(currentUiHtml, currentData);
-                }
-              })
-              .catch(err => {
-                const msg = String(err && err.message ? err.message : '');
-                if (/LOGIN_REQUIRED|INVALID_PIN|PIN_NOT_CONFIGURED/.test(msg)) {
-                  clearStoredSession();
-                  appFrame.srcdoc = '';
-                  bootOverlay.classList.remove('hidden');
-                  showPinDialog(null);
-                }
-              });
-            return;
-          }
-
+          const hasSnapshot = loadCachedSnapshot();
           bootStatus.textContent = '저장된 로그인 세션을 확인하는 중…';
           try {
             const session = await authenticate({ action: 'pin-resume' });
@@ -523,6 +490,9 @@
             if (/LOGIN_REQUIRED|INVALID_PIN|PIN_NOT_CONFIGURED/.test(msg)) {
               clearStoredSession();
               showPinDialog(null);
+            } else if (hasSnapshot && savedExp > Date.now()) {
+              scheduleExpiry(savedExp);
+              renderIntoFrame(currentUiHtml, currentData);
             } else {
               showPinDialog(err);
             }
